@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NEON AIR — Gesture Light Canvas</title>
+  <link rel="stylesheet" href="style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- L0 webcam -->
+  <video id="webcam" autoplay playsinline muted></video>
+  <!-- L1 dark overlay -->
+  <div id="vignette"></div>
+  <!-- L2 drawing -->
+  <canvas id="draw-canvas"></canvas>
+  <!-- L3 particles -->
+  <canvas id="particle-canvas"></canvas>
+  <!-- L4 ripples -->
+  <div id="ripple-container"></div>
+  <!-- L5 flash -->
+  <div id="gesture-flash"></div>
+
+  <!-- CURSOR — top of everything, never clipped -->
+  <div id="cursor" aria-hidden="true">
+    <div class="c-aura"></div>
+    <div class="c-outer"></div>
+    <div class="c-inner"></div>
+    <div class="c-dot"></div>
+  </div>
+
+  <!-- ════ HEADER ════ -->
+  <header id="header">
+    <div class="h-brand">
+      <canvas id="logo-canvas" width="28" height="28"></canvas>
+      <span class="h-title">NEON<em>AIR</em></span>
+    </div>
+    <div class="h-status">
+      <span class="h-led" id="h-led"></span>
+      <span id="h-txt">Initializing…</span>
+    </div>
+    <div class="h-btns">
+      <button class="hbtn" id="btn-save">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Save</span>
+      </button>
+      <button class="hbtn hbtn-danger" id="btn-clear">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        <span>Clear</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ════ SIDE PANEL ════ -->
+  <aside id="panel" class="open">
+    <button id="panel-tab" title="Toggle panel (P)">
+      <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+
+    <div id="panel-body">
+      <div class="pb-top">
+        <span class="pb-title">STUDIO</span>
+        <span class="pb-badge">v5</span>
+      </div>
+
+      <!-- INPUT MODE banner -->
+      <div class="input-mode-banner" id="input-banner">
+        <span class="im-dot" id="im-dot"></span>
+        <span id="im-label">MOUSE MODE</span>
+      </div>
+
+      <div class="pb-sep"></div>
+
+      <!-- PALETTE -->
+      <div class="pb-block">
+        <div class="pb-label">PALETTE</div>
+        <div class="swatch-grid" id="swatch-grid">
+          <button class="csw active" data-idx="0"  data-color="#ff2d78" style="--c:#ff2d78" title="Rose"></button>
+          <button class="csw"        data-idx="1"  data-color="#00f5ff" style="--c:#00f5ff" title="Cyan"></button>
+          <button class="csw"        data-idx="2"  data-color="#bf5fff" style="--c:#bf5fff" title="Violet"></button>
+          <button class="csw"        data-idx="3"  data-color="#00ff88" style="--c:#00ff88" title="Mint"></button>
+          <button class="csw"        data-idx="4"  data-color="#ff8c00" style="--c:#ff8c00" title="Amber"></button>
+          <button class="csw"        data-idx="5"  data-color="#ffd700" style="--c:#ffd700" title="Gold"></button>
+          <button class="csw"        data-idx="6"  data-color="#00bfff" style="--c:#00bfff" title="Sky"></button>
+          <button class="csw"        data-idx="7"  data-color="#ff6ec7" style="--c:#ff6ec7" title="Pink"></button>
+          <button class="csw"        data-idx="8"  data-color="#39ff14" style="--c:#39ff14" title="Lime"></button>
+          <button class="csw"        data-idx="9"  data-color="#ff073a" style="--c:#ff073a" title="Red"></button>
+          <button class="csw"        data-idx="10" data-color="#7df9ff" style="--c:#7df9ff" title="Electric"></button>
+          <button class="csw"        data-idx="11" data-color="#ffffff" style="--c:#ffffff" title="White"></button>
+        </div>
+        <label class="custom-row" title="Pick any custom color">
+          <span class="pb-label" style="font-size:7px;margin:0">CUSTOM</span>
+          <input type="color" id="custom-color" value="#ff2d78"/>
+        </label>
+      </div>
+
+      <div class="pb-sep"></div>
+
+      <!-- CONTROLS -->
+      <div class="pb-block">
+        <div class="pb-label">BRUSH SIZE &thinsp;<em id="val-brush">8</em></div>
+        <input type="range" id="brush-size" min="2" max="40" value="8"/>
+      </div>
+      <div class="pb-block">
+        <div class="pb-label">GLOW &thinsp;<em id="val-glow">20</em></div>
+        <input type="range" id="glow-amt" min="4" max="80" value="20"/>
+      </div>
+      <div class="pb-block">
+        <div class="pb-label">TRAIL DECAY</div>
+        <div class="decay-row">
+          <span class="decay-tag">∞</span>
+          <input type="range" id="fade-speed" min="0" max="9" value="7"/>
+          <span class="decay-tag">FAST</span>
+        </div>
+      </div>
+
+      <div class="pb-sep"></div>
+
+      <!-- BRUSH MODE -->
+      <div class="pb-block">
+        <div class="pb-label">BRUSH MODE</div>
+        <div class="mode-row">
+          <button class="mbtn active" data-mode="neon"><span class="mpip" style="--mc:#ff2d78"></span>Neon</button>
+          <button class="mbtn"        data-mode="laser"><span class="mpip" style="--mc:#00f5ff"></span>Laser</button>
+          <button class="mbtn"        data-mode="smoke"><span class="mpip" style="--mc:#bf5fff"></span>Smoke</button>
+        </div>
+      </div>
+
+      <div class="pb-sep"></div>
+
+      <!-- GESTURES -->
+      <div class="pb-block">
+        <div class="pb-label">HAND GESTURES</div>
+        <div class="gcard">
+          <div class="grow"><span>☝️</span><div><b>INDEX UP</b><span>Draw strokes</span></div></div>
+          <div class="grow"><span>✋</span><div><b>OPEN PALM</b><span>Pause / lift brush</span></div></div>
+          <div class="grow"><span>✌️</span><div><b>V SIGN</b><span>Cycle color (hold 3 frames)</span></div></div>
+          <div class="grow"><span>🤏</span><div><b>PINCH</b><span>Wipe canvas</span></div></div>
+        </div>
+      </div>
+
+      <!-- SHORTCUTS -->
+      <div class="pb-block">
+        <div class="pb-label">SHORTCUTS</div>
+        <div class="krow"><kbd>Mouse</kbd><span>Draw in mouse mode</span></div>
+        <div class="krow"><kbd>C</kbd><span>Clear canvas</span></div>
+        <div class="krow"><kbd>S</kbd><span>Save PNG</span></div>
+        <div class="krow"><kbd>M</kbd><span>Cycle brush mode</span></div>
+        <div class="krow"><kbd>P</kbd><span>Toggle panel</span></div>
+        <div class="krow"><kbd>1–9</kbd><span>Pick color</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ════ BOTTOM HUD ════ -->
+  <div id="hud">
+    <div id="hud-emoji" class="hud-emoji">👋</div>
+    <div class="hud-vr"></div>
+    <div class="hud-mid">
+      <div id="hud-label" class="hud-label">MOUSE MODE</div>
+      <div id="hud-sub"   class="hud-sub">Click and drag to draw</div>
+    </div>
+    <div class="hud-vr"></div>
+    <div class="hud-right">
+      <div class="hud-ring" id="hud-ring"><div class="hud-fill" id="hud-fill"></div></div>
+      <span class="hud-cname" id="hud-cname">ROSE</span>
+    </div>
+  </div>
+
+  <!-- ════ LOADING / INTRO ════ -->
+  <div id="loading">
+    <!-- animated background canvas -->
+    <canvas id="intro-canvas"></canvas>
+    <div class="ld-content">
+      <div class="ld-logo-wrap">
+        <div class="ld-ring r1"></div>
+        <div class="ld-ring r2"></div>
+        <div class="ld-ring r3"></div>
+        <div class="ld-logo">NEON<span>AIR</span></div>
+      </div>
+      <div class="ld-tagline">GESTURE · LIGHT · CANVAS</div>
+      <div class="ld-bar-wrap">
+        <div class="ld-bar-track"><div class="ld-bar-fill" id="load-bar"></div></div>
+        <div class="ld-bar-pct" id="load-pct">0%</div>
+      </div>
+      <div class="ld-msg" id="load-msg">Requesting camera access…</div>
+      <div class="ld-tips">
+        <div class="ld-tip active" data-tip="0">☝️ &nbsp;Point index finger to draw</div>
+        <div class="ld-tip" data-tip="1">✌️ &nbsp;V sign to swap colors</div>
+        <div class="ld-tip" data-tip="2">🤏 &nbsp;Pinch to clear canvas</div>
+        <div class="ld-tip" data-tip="3">🖱️ &nbsp;Mouse works too — click to draw</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
